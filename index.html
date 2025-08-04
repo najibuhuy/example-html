@@ -1,0 +1,1046 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sensor Monitoring Dashboard</title>
+
+  <script src="./mqtt.min.js"></script>
+  <style>
+    :root {
+      --analog-bg: #ffedd5;
+      --digital-bg: #e9d5ff;
+      --control-bg: #ccfbf1;
+      --warning: #fef08a;
+      --tank-bg: #dbeafe;
+      --critical: #dc2626;
+      --connected: #10b981;
+      --disconnected: #ef4444;
+      --debug-bg: #e5e7eb;
+    }
+
+    .dashboard-content {
+      flex: 1;
+      overflow: hidden;
+    }
+
+     .tank-row {
+      display: flex;
+      justify-content: center;
+      gap: 20px;
+      margin-bottom: 10px;
+    }
+    
+    .tank-item {
+      background-color: #f1f5f9;
+      border-radius: 8px;
+      padding: 8px 15px;
+      font-size: 13px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      box-shadow: 0 1px 2px rgba(0,0,0,0.1);
+      min-width: 180px;
+    }
+    
+    .connection-indicator {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      margin-left: 5px;
+    }
+    
+    .connected {
+      background-color: #10b981;
+    }
+    
+    .disconnected {
+      background-color: #ef4444;
+    }
+    
+    body {
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      background-color: #f8fafc;
+      margin: 0;
+      padding: 10px;
+      height: 100vh;
+      overflow: hidden;
+      color: #334155;
+      display: flex;
+      flex-direction: column;
+    }
+    h1 {
+      text-align: center;
+      margin: 5px 0 10px 0;
+      color: #1e293b;
+      font-size: 20px;
+      font-weight: 600;
+    }
+    /* Add to your existing styles */
+    .status-message-panel {
+      background-color: #f0fdf4;
+      border-top: 3px solid #10b981;
+    }
+    
+    .no-status {
+      color: #6b7280;
+      font-style: italic;
+      padding: 10px;
+      text-align: center;
+    }
+    
+    .tank-sensor {
+      background-color: var(--tank-bg);
+      border-radius: 8px;
+      padding: 8px 15px;
+      font-size: 13px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+      min-width: 150px;
+    }
+
+    .panel-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+    }
+    
+    .panel {
+      background-color: white;
+      border-radius: 8px;
+      box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+      padding: 10px;
+      width: 25%;
+      overflow-y: auto;
+    }
+    
+    .error-panel {
+      border-top: 3px solid var(--disconnected);
+      background-color: #fff5f5;
+    }
+    
+    .panel-title {
+      font-weight: bold;
+      text-align: center;
+      margin-bottom: 10px;
+      padding-bottom: 5px;
+      border-bottom: 1px solid #e2e8f0;
+    }
+
+    .sensor-grid {
+      display: grid;
+      grid-template-columns: minmax(120px, 1fr) 80px;
+      gap: 4px;
+      font-size: 11px;
+    }
+    
+    .section-title {
+      font-weight: 600;
+      grid-column: span 2;
+      text-align: center;
+      margin: 4px 0;
+      font-size: 12px;
+      color: #475569;
+      background-color: #f1f5f9;
+      padding: 2px;
+      border-radius: 3px;
+    }
+    
+    .sensor-name {
+      padding: 3px;
+      text-align: left;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    
+    .sensor-value {
+      padding: 3px;
+      text-align: right;
+      font-weight: 600;
+      border-radius: 3px;
+      min-width: 80px;
+    }
+    
+    .analog {
+      background-color: var(--analog-bg);
+    }
+    
+    .digital {
+      background-color: var(--digital-bg);
+    }
+    
+    .control {
+      background-color: var(--control-bg);
+    }
+    
+    .status-indicator {
+      display: inline-block;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      margin-right: 4px;
+    }
+    
+    .status-active {
+      background-color: #10b981;
+    }
+    
+    .status-inactive {
+      background-color: #ef4444;
+    }
+    
+    .warning {
+      background-color: var(--warning);
+      animation: pulse 2s infinite;
+    }
+
+    .connection-status {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11px;
+      font-weight: 600;
+    }
+    
+    .connection-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+    }
+    
+    .connected {
+      background-color: var(--connected);
+    }
+    
+    .disconnected {
+      background-color: var(--disconnected);
+    }
+
+    .tank-container {
+      display: flex;
+      justify-content: center;
+      gap: 20px;
+      margin-bottom: 15px;
+      flex-wrap: wrap;
+    }
+    
+    .tank-sensor {
+      background-color: var(--tank-bg);
+      border-radius: 8px;
+      padding: 8px 15px;
+      font-size: 13px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+      min-width: 150px;
+      position: relative;
+    }
+
+    .hostname-display {
+      background-color: var(--tank-bg);
+      border-radius: 8px;
+      padding: 8px 15px;
+      font-size: 13px;
+      font-weight: 600;
+      display: flex;
+      align-items: left;
+      gap: 8px;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+      min-width: 150px;
+      position: relative;
+    }
+
+    .system-state-display {
+      background-color: var(--tank-bg);
+      border-radius: 8px;
+      padding: 8px 15px;
+      font-size: 13px;
+      font-weight: 600;
+      display: flex;
+      align-items: left;
+      gap: 8px;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+      min-width: 150px;
+      position: relative;
+    }
+    
+    .tank-connection {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      margin-left: 5px;
+    }
+    
+    .connected {
+      background-color: var(--connected);
+    }
+    
+    .disconnected {
+      background-color: var(--disconnected);
+    }
+    
+    .critical {
+      color: var(--critical);
+      font-weight: bold;
+    }
+
+    .error-message {
+      color: #b91c1c;
+      display: inline;
+    }
+    
+    .no-errors {
+      color: #6b7280;
+      font-style: italic;
+      padding: 10px;
+      text-align: center;
+    }
+
+    .error-item {
+      background-color: white;
+      padding: 6px;
+      margin: 5px 0;
+      border-radius: 4px;
+      border-left: 3px solid #ef4444;
+      font-size: 12px;
+    }
+    
+    .error-code {
+      display: inline-block;
+      background-color: #ef4444;
+      color: white;
+      padding: 0 4px;
+      border-radius: 3px;
+      margin-right: 5px;
+      font-size: 11px;
+    }
+
+    .full-width-panel {
+      width: 100%;
+      margin: 8px 0;
+      border-radius: 8px;
+      box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+      padding: 10px;
+    }
+    
+    .status-message-panel {
+      background-color: #f0fdf4;
+      border-top: 3px solid #10b981;
+    }
+    
+    .status-item {
+      background-color: white;
+      padding: 6px;
+      margin: 5px 0;
+      border-radius: 4px;
+      border-left: 3px solid #10b981;
+      font-size: 12px;
+    }
+    
+    .status-code {
+      display: inline-block;
+      background-color: #10b981;
+      color: white;
+      padding: 0 4px;
+      border-radius: 3px;
+      margin-right: 5px;
+      font-size: 11px;
+    }
+    
+    .no-status {
+      color: #6b7280;
+      font-style: italic;
+      padding: 10px;
+      text-align: center;
+    }
+    
+    /* Update debug-qr style to match */
+    .debug-qr {
+      background-color: var(--debug-bg);
+      padding: 8px 15px;
+      font-size: 12px;
+      font-family: monospace;
+      border-top: 1px solid #e2e8f0;
+      word-break: break-all;
+      white-space: pre-wrap;
+    }
+    
+    /* Adjust dashboard container to account for full-width panels */
+    .dashboard-container {
+      display: flex;
+      height: calc(100vh - 180px); /* Adjusted for new panels */
+      gap: 8px;
+      justify-content: center;
+    }
+    
+    .hostname-label {
+      color: #475569;
+    }
+
+    .system-state-label {
+      color: #475569;
+    }
+    
+    .hostname-value {
+      font-family: monospace;
+      color: #1e293b;
+    }
+
+    .system-state-value {
+      font-family: monospace;
+      color: #1e293b;
+    }
+
+    @keyframes pulse {
+      0% { opacity: 1; }
+      50% { opacity: 0.7; }
+      100% { opacity: 1; }
+    }
+  </style>
+</head>
+<body>
+
+  <h1>UCO Monitoring Dashboard</h1>
+  
+  <!-- Tank Level Sensors -->
+  <div class="tank-container">
+    <div class="hostname-display">
+      <span class="hostname-label"></span>
+      <span class="hostname-value" id="process_area_hostname"></span>
+    </div>
+
+    <div class="tank-sensor">
+      <span>UCO Tank Level:</span>
+      <span class="tank-value" id="level_uco_tank_value">--%</span>
+      <span class="tank-connection disconnected" id="level_uco_tank_connection"></span>
+    </div>
+    <div class="tank-sensor">
+      <span>Slop Tank Level:</span>
+      <span class="tank-value" id="level_slop_tank_value">--%</span>
+      <span class="tank-connection disconnected" id="level_slop_tank_connection"></span>
+    </div>
+    <div class="tank-sensor">
+      <span>UCO Tank Raw:</span>
+      <span class="tank-value" id="level_uco_tank_raw_value">--</span>
+      <span class="tank-connection disconnected" id="level_uco_tank_raw_connection"></span>
+    </div>
+    <div class="tank-sensor">
+      <span>Slop Tank Raw:</span>
+      <span class="tank-value" id="level_slop_tank_raw_value">--</span>
+      <span class="tank-connection disconnected" id="level_slop_tank_raw_connection"></span>
+    </div>
+
+    <div class="system-state-display">
+      <span class="system-state-label"></span>
+      <span class="system-state-value" id="system_state"></span>
+    </div>
+  </div>
+
+  <div class="dashboard-container">
+
+
+    <!-- Process Area Panel -->
+    <div class="panel">
+       <div class="panel-header">
+        <div class="panel-title">Process Area</div>
+        <div class="connection-status" id="process_area_connection">
+          <span class="connection-dot disconnected"></span>
+          <span>DISCONNECTED</span>
+        </div>
+      </div>
+
+
+      <div class="sensor-grid">
+        <div class="section-title">Analog Input</div>
+        <div class="sensor-name">Weight Funnel</div>
+        <div class="sensor-value analog" id="weight_funnel_value">-- kg</div>
+
+        <div class="sensor-name">Pressure Filter Inlet</div>
+        <div class="sensor-value analog" id="pressure_filter_inlet_value">-- Pa</div>
+
+        <div class="sensor-name">Pressure Filter Outlet</div>
+        <div class="sensor-value analog" id="pressure_filter_outlet_value">-- Pa</div>
+
+        <div class="sensor-name">Temperature</div>
+        <div class="sensor-value analog" id="temperature_process_area_value">-- °C</div>
+
+        <div class="sensor-name">Humidity</div>
+        <div class="sensor-value analog" id="humidity_process_area_value">-- %</div>
+        
+        <div class="section-title">Digital Input</div>
+        <div class="sensor-name">Hatch Door</div>
+        <div class="sensor-value digital" id="door_hatch_sensor_value">
+          <span class="status-indicator status-inactive"></span> Closed
+        </div>
+        <div class="sensor-name">Maintenance Door</div>
+        <div class="sensor-value digital" id="door_maintenance_main_open_value">
+          <span class="status-indicator status-inactive"></span> Closed
+        </div>
+        <div class="sensor-name">Offtake Door</div>
+        <div class="sensor-value digital" id="door_offtake_open_value">
+          <span class="status-indicator status-inactive"></span> Closed
+        </div>
+        <div class="sensor-name">Filter Door</div>
+        <div class="sensor-value digital" id="door_maintenance_filter_open_value">
+          <span class="status-indicator status-inactive"></span> Closed
+        </div>
+        <div class="sensor-name">Panel Door</div>
+        <div class="sensor-value digital" id="door_electrical_panel_open_value">
+          <span class="status-indicator status-inactive"></span> Closed
+        </div>
+        <div class="sensor-name">UCO Leak</div>
+        <div class="sensor-value digital" id="leak_uco_value">
+          <span class="status-indicator status-inactive"></span> No Leak
+        </div>
+        <div class="sensor-name">Process Leak</div>
+        <div class="sensor-value digital" id="leak_process_area_value">
+          <span class="status-indicator status-inactive"></span> No Leak
+        </div>
+        
+        <div class="section-title">Control</div>
+        <div class="sensor-name">Maint. Hatch</div>
+        <div class="sensor-value control" id="door_maintenance_hatch_value">
+          <span class="status-indicator status-inactive"></span> OFF
+        </div>
+        <div class="sensor-name">Hatch Ctrl</div>
+        <div class="sensor-value control" id="door_hatch_control_value">
+          <span class="status-indicator status-inactive"></span> OFF
+        </div>
+        <div class="sensor-name">Maint. Left</div>
+        <div class="sensor-value control" id="door_maintenance_main_value">
+          <span class="status-indicator status-inactive"></span> OFF
+        </div>
+        <div class="sensor-name">Offtake Ctrl</div>
+        <div class="sensor-value control" id="door_offtake_value">
+          <span class="status-indicator status-inactive"></span> OFF
+        </div>
+      </div>
+    </div>
+    
+    <!-- Electrical Box Panel -->
+    <div class="panel">
+      <div class="panel-header">
+        <div class="panel-title">Electrical Box</div>
+        <div class="connection-status" id="electrical_box_connection">
+          <span class="connection-dot disconnected"></span>
+          <span>DISCONNECTED</span>
+        </div>
+      </div>
+      <div class="sensor-grid">
+        <div class="section-title">Analog Input</div>
+        <div class="sensor-name">Temperature</div>
+        <div class="sensor-value analog" id="temperature_electrical_box_value">-- °C</div>
+        <div class="sensor-name">Humidity</div>
+        <div class="sensor-value analog" id="humidity_electrical_box_value">-- %</div>
+        
+        <div class="section-title">Digital Input</div>
+        <div class="sensor-name">Pump UCO FB</div>
+        <div class="sensor-value digital" id="feedback_pump_uco_value">
+          <span class="status-indicator status-inactive"></span> OFF
+        </div>
+        <div class="sensor-name">Valve UCO FB</div>
+        <div class="sensor-value digital" id="feedback_valve_uco_value">
+          <span class="status-indicator status-inactive"></span> Closed
+        </div>
+        <div class="sensor-name">Valve Slop FB</div>
+        <div class="sensor-value digital" id="feedback_valve_slop_value">
+          <span class="status-indicator status-inactive"></span> Closed
+        </div>
+        <div class="sensor-name">Siren FB</div>
+        <div class="sensor-value digital" id="feedback_sirene_alarm_value">
+          <span class="status-indicator status-inactive"></span> OFF
+        </div>
+        
+        <div class="section-title">Control</div>
+        <div class="sensor-name">Pump UCO</div>
+        <div class="sensor-value control" id="pump_uco_value">
+          <span class="status-indicator status-inactive"></span> OFF
+        </div>
+        <div class="sensor-name">Valve UCO</div>
+        <div class="sensor-value control" id="valve_uco_value">
+          <span class="status-indicator status-inactive"></span> OFF
+        </div>
+        <div class="sensor-name">Valve Slop</div>
+        <div class="sensor-value control" id="valve_slop_value">
+          <span class="status-indicator status-inactive"></span> OFF
+        </div>
+        <div class="sensor-name">Siren</div>
+        <div class="sensor-value control" id="sirene_alarm_value">
+          <span class="status-indicator status-inactive"></span> OFF
+        </div>
+      </div>
+    </div>
+    
+    <!-- Blackbox Panel -->
+    <div class="panel">
+      <div class="panel-header">
+        <div class="panel-title">Blackbox</div>
+        <div class="connection-status" id="blackbox_connection">
+          <span class="connection-dot disconnected"></span>
+          <span>DISCONNECTED</span>
+        </div>
+      </div>
+      <div class="sensor-grid">
+        <div class="section-title">Analog Input</div>
+        <div class="sensor-name">Weight</div>
+        <div class="sensor-value analog" id="weight_blackbox_value">-- kg</div>
+        <div class="sensor-name">Humidity</div>
+        <div class="sensor-value analog" id="humidity_blackbox_value">-- %</div>
+        <div class="sensor-name">Alcohol</div>
+        <div class="sensor-value analog" id="alcohol_mq2_value">-- ppm</div>
+        <div class="sensor-name">Gas</div>
+        <div class="sensor-value analog" id="gas_mq3_value">-- ppm</div>
+        <div class="sensor-name">Temperature</div>
+        <div class="sensor-value analog" id="temperature_blackbox_value">-- °C</div>
+        
+        <div class="section-title">Digital Input</div>
+        <div class="sensor-name">Leak Detect</div>
+        <div class="sensor-value digital" id="leak_blackbox_value">
+          <span class="status-indicator status-inactive"></span> No Leak
+        </div>
+        
+        <div class="section-title">Control</div>
+        <div class="sensor-name">Weight Tare</div>
+        <div class="sensor-value control" id="weight_blackbox_tare_value">
+          <span class="status-indicator status-inactive"></span> OFF
+        </div>
+        <div class="sensor-name">LED</div>
+        <div class="sensor-value control" id="led_blackbox_value">
+          <span class="status-indicator status-inactive"></span> OFF
+        </div>
+        <div class="sensor-name">Pump Intake</div>
+        <div class="sensor-value control" id="pump_blackbox_intake_value">
+          <span class="status-indicator status-inactive"></span> OFF
+        </div>
+        <div class="sensor-name">Pump Outtake</div>
+        <div class="sensor-value control" id="pump_blackbox_offtake_value">
+          <span class="status-indicator status-inactive"></span> OFF
+        </div>
+      </div>
+    </div>
+    
+    <!-- Error List Panel -->
+    <div class="panel error-panel">
+      <div class="panel-header">
+        <div class="panel-title">Error List</div>
+        <!-- <div class="connection-status" id="error_list_connection">
+          <span class="connection-dot disconnected"></span>
+          <span>DISCONNECTED</span>
+        </div> -->
+      </div>
+      <div id="error_list_container">
+        <div class="no-errors">No errors reported</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Full-width status messages panel -->
+  <div class="full-width-panel status-message-panel">
+    <div class="panel-header">
+      <div class="panel-title">System Status Messages</div>
+    </div>
+    <div id="status_message_container">
+      <div class="no-status">No status messages received</div>
+    </div>
+  </div>
+
+  <!-- QR Debug Display - Full message at bottom -->
+  <div class="debug-qr" id="qr_hash_display">Waiting for QR hash data...</div>
+
+  <script>
+    function getParameterByName(name, url = window.location.href) {
+      name = name.replace(/[\[\]]/g, '\\$&');
+      const regex = new RegExp('[?&]' + name + '(=([^&#]*)|&|#|$)');
+      const results = regex.exec(url);
+      if (!results) return null;
+      if (!results[2]) return '';
+      return decodeURIComponent(results[2].replace(/\+/g, ' '));
+    }
+  
+    // Get address from URL parameter or use default
+    const mqttHost = getParameterByName('address') || "192.168.1.10";
+    console.log("Connecting to MQTT broker at:", mqttHost);
+    const client = mqtt.connect(`ws://${mqttHost}:9001`);
+    
+    // Subscribe to all sensor topics (both analog and digital)
+    const sensorTopics = [
+      'pressure_filter_inlet',
+      'pressure_filter_outlet',
+      'level_uco_tank',
+      'level_slop_tank',
+      'level_uco_tank/raw',
+      'level_slop_tank/raw',
+      'weight_funnel',
+      'door_hatch', 
+      'door_maintenance_main_open',
+      'door_offtake_open',
+      'door_maintenance_filter_open',
+      'door_electrical_panel_open',
+      'leak_uco',
+      'leak_process_area',
+      'temperature_electrical_box',
+      'humidity_electrical_box',
+      'feedback_pump_uco',
+      'feedback_valve_uco',
+      'feedback_valve_slop',
+      'feedback_sirene_alarm',
+      'weight_blackbox',
+      'humidity_blackbox',
+      'temperature_blackbox',
+      'temperature_process_area',
+      'humidity_process_area',
+      'alcohol_mq2',
+      'gas_mq3',
+      'leak_blackbox'
+    ];
+  
+    // Subscribe to all control topics
+    const controlTopics = [
+      'door_maintenance_hatch',
+      'door_hatch',
+      'door_maintenance_main',
+      'door_offtake',
+      'pump_uco',
+      'valve_uco',
+      'valve_slop',
+      'sirene_alarm',
+      'weight_blackbox_tare',
+      'led_blackbox',
+      'pump_blackbox_intake',
+      'pump_blackbox_offtake'
+    ];
+  
+    client.on('connect', () => {
+      console.log('Connected to MQTT broker');
+    
+      // Subscribe to connection status topics
+      client.subscribe('v1/system/firmware/process_area');
+      client.subscribe('v1/system/firmware/electrical_box');
+      client.subscribe('v1/system/firmware/blackbox');
+      client.subscribe('v1/debug/qr_hash');
+      client.subscribe('v1/system/error_list');
+      client.subscribe('v1/system/status_messages');
+      client.subscribe('v1/system/hostname');
+      client.subscribe('v1/system/state');
+    
+      // Subscribe to all sensor topics
+      sensorTopics.forEach(sensor => {
+        client.subscribe(`v1/sensor/${sensor}`, err => {
+          if (!err) console.log(`Subscribed to v1/sensor/${sensor}`);
+        });
+      });
+      
+      // Subscribe to all control topics
+      controlTopics.forEach(control => {
+        client.subscribe(`v1/control/${control}`, err => {
+          if (!err) console.log(`Subscribed to v1/control/${control}`);
+        });
+      });
+    });
+  
+    function updateErrorList(errors) {
+      const container = document.getElementById('error_list_container');
+      
+      if (!Array.isArray(errors)) {
+        container.innerHTML = '<div class="error-item">Invalid error format</div>';
+        return;
+      }
+      
+      if (errors.length === 0) {
+        container.innerHTML = '<div class="no-errors">No errors reported</div>';
+        return;
+      }
+      
+      container.innerHTML = errors.map(error => `
+        <div class="error-item">
+          <span class="error-code">${error.code || '000'}</span>
+          <span class="error-message">${escapeHtml(error.message || 'Unknown error')}</span>
+        </div>
+      `).join('');
+    }
+  
+    function updateStatusMessages(messages) {
+      const container = document.getElementById('status_message_container');
+    
+      if (!Array.isArray(messages)) {
+        container.innerHTML = '<div class="status-item">Invalid status format</div>';
+        return;
+      }
+    
+      if (messages.length === 0) {
+        container.innerHTML = '<div class="no-status">No status messages reported</div>';
+        return;
+      }
+    
+      container.innerHTML = messages.map(msg => `
+        <div class="status-item">
+          <span class="status-code">${msg.status || '000'}</span>
+          <span>${escapeHtml(msg.message || 'No message')}</span>
+        </div>
+      `).join('');
+    }
+    
+    function escapeHtml(unsafe) {
+      return unsafe?.toString()
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#039;") || '';
+    }
+  
+    client.on('message', (topic, message) => {
+      const parts = topic.split('/');
+      const sensorName = parts[2];
+      const isRaw = parts[3] === 'raw';  // Check if it's a raw value
+      let value = message.toString();
+    
+      // Handle empty/undefined/null values
+      if (value === '' || value === undefined || value === null) {
+        value = '0'; // Treat as inactive
+      }
+    
+      // Handle hostname updates
+      if (topic === 'v1/system/hostname') {
+        document.getElementById('process_area_hostname').textContent = value || '';
+        return;
+      }
+    
+      // Handle system state updates
+      if (topic === 'v1/system/state') {
+        document.getElementById('system_state').textContent = value || '';
+        return;
+      }
+    
+      if (topic === 'v1/system/error_list') {
+        try {
+          const errors = JSON.parse(value);
+          updateErrorList(errors);
+        } catch (e) {
+          console.error('Error parsing error list:', e);
+        }
+        return;
+      }
+    
+      if (topic === 'v1/system/status_messages') {
+        try {
+          const statusMessages = JSON.parse(value);
+          updateStatusMessages(statusMessages);
+        } catch (e) {
+          console.error('Error parsing status messages:', e);
+        }
+        return;
+      }
+    
+      if (topic.includes('system/firmware')) {
+        const component = topic.split('/').pop();
+        const element = document.getElementById(`${component}_connection`);
+        
+        if (element) {
+          const dot = element.querySelector('.connection-dot');
+          const text = element.querySelector('span:last-child');
+          
+          if (value && value.trim() !== '') {
+            // Connected
+            dot.className = 'connection-dot connected';
+            text.textContent = value; // Show version number
+          } else {
+            // Disconnected
+            dot.className = 'connection-dot disconnected';
+            text.textContent = 'DISCONNECTED';
+          }
+        }
+        return;
+      }
+    
+      // Handle QR hash updates
+      if (topic === 'v1/debug/qr_hash') {
+        const qrDisplay = document.getElementById('qr_hash_display');
+        qrDisplay.textContent = value || '--';
+        qrDisplay.title = "QR Hash: " + (value || 'No data');
+        return;
+      }
+
+      if (topic === 'v1/control/door_hatch') {
+        console.log('v1/control/door_hatch', value)
+        const element = document.getElementById('door_hatch_control_value');
+        if (element) {
+            const isActive = value === '1' || value === 1 || 
+                            value.toLowerCase() === 'on' || 
+                            value.toLowerCase() === 'open';
+            
+            element.innerHTML = `
+                <span class="status-indicator ${isActive ? 'status-active' : 'status-inactive'}"></span>
+                ${isActive ? 'ON' : 'OFF'}
+            `;
+            
+            // Update background color (optional, for visual feedback)
+            element.style.backgroundColor = isActive ? '#99f6e4' : '#ccfbf1';
+        }
+        return; // Exit early to avoid generic handling
+      }
+
+      if (topic === 'v1/sensor/door_hatch') {
+        console.log('v1/sensor/door_hatch', value)
+        const element = document.getElementById('door_hatch_sensor_value');
+        if (element) {
+            const isActive = value === '1' || value === 1 || 
+                            value.toLowerCase() === 'on' || 
+                            value.toLowerCase() === 'open';
+            
+            element.innerHTML = `
+                <span class="status-indicator ${isActive ? 'status-active' : 'status-inactive'}"></span>
+                ${isActive ? 'OPEN' : 'CLOSED'}
+            `;
+            
+            // Update background color (optional, for visual feedback)
+            element.style.backgroundColor = isActive ? '#99f6e4' : '#ccfbf1';
+        }
+        return; // Exit early to avoid generic handling
+      }
+    
+      // Handle tank level and raw data updates
+      if (sensorName.includes('level_')) {
+        const isUCO = sensorName.includes('uco');
+      
+        // Determine which elements to update
+        let valueElement, connectionElement;
+      
+        if (isRaw) {
+          valueElement = document.getElementById(`${sensorName}_raw_value`);
+          connectionElement = document.getElementById(`${sensorName}_raw_connection`);
+        } else {
+          valueElement = document.getElementById(`${sensorName}_value`);
+          connectionElement = document.getElementById(`${sensorName}_connection`);
+        }
+      
+        // Update connection indicator
+        if (connectionElement) {
+          connectionElement.className = value && value.trim() !== '' ? 
+            'tank-connection connected' : 
+            'tank-connection disconnected';
+        }
+      
+        // Update value display
+        if (valueElement) {
+          if (value && value.trim() !== '') {
+            if (isRaw) {
+              // Display raw value as-is
+              valueElement.textContent = value;
+              valueElement.classList.remove('critical');
+            } else {
+              // Handle percentage value
+              const numValue = parseFloat(value);
+              if (!isNaN(numValue)) {
+                const displayValue = Math.round(numValue);
+                valueElement.textContent = `${displayValue}%`;
+              
+                // Apply critical styling if needed
+                if (displayValue >= 95 || displayValue <= 5) {
+                  valueElement.classList.add('critical');
+                } else {
+                  valueElement.classList.remove('critical');
+                }
+              } else {
+                valueElement.textContent = '--%';
+                valueElement.classList.remove('critical');
+              }
+            }
+          } else {
+            // No data received
+            valueElement.textContent = isRaw ? '--' : '--%';
+            valueElement.classList.remove('critical');
+          }
+        }
+        return;
+      }
+    
+      const element = document.getElementById(`${sensorName}_value`);
+      
+      if (element) {
+        if (element.classList.contains('digital') || element.classList.contains('control')) {
+          let isActive = value === '1' || value === 1 || value.toLowerCase() === 'on' || value.toLowerCase() === 'open';
+        
+          // Special handling for door/valve states
+          if (sensorName.includes('door') || sensorName.includes('valve')) {
+            element.innerHTML = `
+              <span class="status-indicator ${isActive ? 'status-active' : 'status-inactive'}"></span>
+              ${isActive ? 'OPEN' : 'CLOSED'}
+            `;
+          } 
+
+          // Special handling for leak detection
+          else if (sensorName.includes('leak')) {
+            element.innerHTML = `
+              <span class="status-indicator ${isActive ? 'status-active' : 'status-inactive'}"></span>
+              ${isActive ? 'LEAK!' : 'No Leak'}
+            `;
+            if (isActive) element.classList.add('warning');
+            else element.classList.remove('warning');
+          }
+          // Default digital/control display
+          else {
+            element.innerHTML = `
+              <span class="status-indicator ${isActive ? 'status-active' : 'status-inactive'}"></span>
+              ${isActive ? 'ON' : 'OFF'}
+            `;
+          }
+          
+          // Update background color based on status
+          element.style.backgroundColor = isActive ? 
+            (element.classList.contains('digital') ? '#d8b4fe' : '#99f6e4') : 
+            (element.classList.contains('digital') ? '#e9d5ff' : '#ccfbf1');
+        } else {
+          // Handle analog values with 2 decimal places and units
+          const numValue = parseFloat(value);
+          
+          if (!isNaN(numValue)) {
+            let displayValue;
+            
+            // Format to 2 decimal places for specific measurements
+            if (sensorName.includes('temperature') || 
+                sensorName.includes('humidity') || 
+                sensorName.includes('weight') || 
+                sensorName.includes('alcohol') ||
+                sensorName.includes('gas') ||
+                sensorName.includes('pressure')
+              ){
+              displayValue = numValue.toFixed(2);
+            } else {
+              displayValue = numValue.toString();
+            }
+            
+            // Add units
+            if (sensorName.includes('temperature')) displayValue += ' °C';
+            else if (sensorName.includes('humidity')) displayValue += ' %';
+            else if (sensorName.includes('weight')) displayValue += ' g';
+            else if (sensorName.includes('pressure')) displayValue += ' Pa';
+            else if (sensorName.includes('alcohol') || sensorName.includes('gas')) displayValue += ' ppm';
+            
+            element.textContent = displayValue;
+            
+            // Color code based on thresholds
+            if (sensorName.includes('temperature') && numValue > 40) {
+              element.classList.add('warning');
+            } else if (sensorName.includes('humidity') && numValue > 70) {
+              element.classList.add('warning');
+            } else {
+              element.classList.remove('warning');
+            }
+          } else {
+            element.textContent = '--';
+          }
+        }
+      }
+    });
+  </script>
+</body>
+</html>
